@@ -240,6 +240,44 @@ The separation between the keys and the stored sequences follows the hippocampal
 
 **Simplifications.** The model does not include the time and place stamp, and it does not model pattern separation, so that two similar episodes, such as two visits to the same restaurant, will have keys that are close to each other, and the top match may not be the one that was intended. The use of only the top match, and the question of whether a regenerated sequence is written back to memory or replaces the original, were left open, and the training of the prediction modules to make use of the retrieved sequences is described in Section 7.
 
+## Episodic Memory in the Hippocampus and in IM-LEPP2
+
+**How the brain stores episodes.** The hippocampus is the main site of fast, one-shot learning in the brain: a single experience is enough to lay down a trace. A long-standing account, the hippocampal indexing theory (Teyler and DiScenna, 1986, updated in Teyler and Rudy, 2007), holds that the hippocampus does not store the content of an experience itself. It stores an index, a pattern that binds together the distributed neocortical patterns that represent the content (the sights, sounds and meanings), so that reactivating part of the index can reactivate the rest. Summerfield and Stachenfeld (2026) express the same idea in machine-learning terms: the hippocampus holds the keys and the neocortex the values of an associative memory. Retrieval is content-addressable. A partial cue reinstates the full episode by pattern completion, and the more cues that match, the more likely recall succeeds. Since the large overlapping patterns of neocortical activity converge onto a much smaller set of hippocampal neurons, the index is also able to keep similar episodes apart, a property known as pattern separation (Teyler and Rudy, 2007).
+
+The unit that is stored appears to be the event. In the study of narrative perception by Baldassano et.al. (2017), hippocampal activity at the end of a cortical event predicted how strongly that event was reinstated in high level cortical regions when the subjects later recalled it, and subjects who already had a memory of a narrative showed anticipatory reinstatement of upcoming events while listening to it. The authors also point out that the hippocampus is connected to cortical regions that operate at different timescales, which raises the possibility that event memories are stored at multiple temporal resolutions.
+
+The hippocampus does not work alone, and it does not learn structure from scratch each time. The entorhinal cortex supplies grid-like codes that act as a positional scaffold for memories, and the Tolman-Eichenbaum machine (Whittington et al., 2020) shows how such a structural code can be learned separately from sensory content and then bound to it, so that the same structure generalizes across new situations. Broader schematic knowledge, the learned regularities of how events usually unfold, is held in neocortex (Zacks et al., 2007, call these event schemata and place them in semantic memory, implemented by permanent synaptic changes). Prior schemas speed up the learning of consistent new information [verify: Tse et al., 2007; van Kesteren et al., 2012]. Over time, and especially during sleep, episodes are replayed and gradually consolidated into the neocortex, with replay prioritizing memories that are novel, salient or weakly encoded (Summerfield and Stachenfeld, 2026). Teyler and Rudy (2007) note that repeated reactivation of an index may strengthen the connections among the neocortical patterns themselves, so that retrieval eventually no longer needs to go through the hippocampus. Finally, the hippocampus attaches a time and place stamp to each episode, which allows recall to be cued by when and where an event happened (Tulving, 1972).
+
+**Correspondence with IM-LEPP2.** Table 1 summarizes how these elements map onto the model. The episodic store is a non-parametric memory of segmented sequences that is organized in levels, as described in the previous section. A level 1 episode is the sequence of amodal states $zzz_t$ between two episode boundaries, where the boundaries are detected by adaptive thresholds on the surprisal in the pipelines, following Event Segmentation Theory (Zacks et al., 2007). At level 2 the stored items are the states $z1^{EV}$ of the episode level pipeline, each of which points to the level 1 episode that followed it. An episode is written to the store when it ends, as in the data of Baldassano et.al., and writing requires no gradient step, which models one-shot learning.
+
+The keys of the store are states that the model computes anyway, so that no separate encoder has to be trained for retrieval, and they live at the same level of the hierarchy as the queries. Three schemes are considered: the last state of the episode, which is a cumulative representation of the whole episode, a set of representative states of the episode, chosen at the points where the surprisal exceeds a threshold, and a hierarchical scheme in which the state $z1^{EV}$ is the coarse key and the lower level keys are used to refine the match. In the language of indexing theory the keys together with their pointers play the role of the hippocampal index, and the stored sequences are the neocortical content. Retrieval is by nearest neighbor match, which implements pattern completion from a partial cue. With representative states or with the hierarchical scheme a partial cue can be matched directly, while with the last state as key a mid-episode query is compared with a snapshot of a complete episode, and this relies on the cumulative nature of the states.
+
+The structural scaffold has no counterpart in the model beyond a positional code applied within each episode. We use relative (rotary) position encodings as a stand-in, and leave learned recurrent position codes of the TEM type as an extension. Schemas correspond to the learned parameters of the energy function $E_{EV}$ of the episode level pipeline, which learns the typical sequence of episodes, while its output $y1^{EV}$, which is held constant during an episode, plays the role of the event model. Neither of them is stored in the episodic memory. The hippocampal store thus holds specific episodes and their keys, while structural and schematic knowledge resides in the weights.
+
+Recall takes the two forms described in the previous section. Type 1 recall is non-conscious and happens automatically at the end of every level 1 episode. It uses the state of the episode that has just ended as a query at level 2 and returns the sequence that followed the best match in the past, and this sequence conditions the prediction modules directly, without regeneration, in the way that a prior memory of a narrative leads to anticipatory reinstatement. Type 2 recall is conscious and is triggered by the executive controller at any point in an ongoing episode, and the stored sequence is replayed through the sensory pipelines and integrated in the ATL before being placed in an episodic buffer. The regenerated sequence may differ from the stored one, which reproduces the reconstructive character of human recall. Whether the regenerated sequence is then written back to memory as a separate copy, as in the multiple trace theory, or modifies the original, as in the reconsolidation literature, is left open since the experimental evidence does not settle it.
+
+Consolidation is modeled as offline training of the energy function and the pipelines on replayed episodes. The target at each position is the next stored element, with that element and everything after it hidden from the model's conditioning, and the replayed episode excluded from retrieval. Otherwise the model could simply copy the target from memory and nothing would be learned in the weights. Episodes are replayed in priority order of surprisal, interleaved with older material to limit interference.
+
+**Simplifications.** We do not model the time and place stamp, so recall is cued only by content. We do not model pattern separation explicitly, so that two similar episodes, such as two visits to the same restaurant, have keys that are close to each other, and since only the top match is used the retrieved episode may not be the intended one. We also do not model the entorhinal scaffold, except through the positional code, and the anatomical division of labor between hippocampal subfields is outside the scope of this paper.
+
+| Brain | IM-LEPP2 |
+|---|---|
+| Hippocampal index (one-shot binding) | Non-parametric store of keys and pointers to episodes, written when an episode ends, with no gradient step |
+| Neocortical content (values) | Stored $zzz_t$ sequences (level 1) and $z1^{EV}$ sequences (level 2) |
+| Pattern completion from a partial cue | kNN retrieval, using the model's own states as keys |
+| Multiple temporal resolutions (possible) | Separate store and keys at each level of the hierarchy |
+| Entorhinal positional scaffold | Within-episode positional code (rotary), with a learned recurrent code as an extension |
+| Event schemata (neocortex) | Parameters of the energy function $E_{EV}$ of the episode level pipeline |
+| Event model | Output $y1^{EV}$, constant during an episode |
+| Event boundaries (EST) | Adaptive surprisal thresholds at each pipeline level |
+| Anticipatory reinstatement | Type 1 recall, conditioning the prediction modules |
+| Conscious recollection | Type 2 recall, replay through the sensory pipelines into an episodic buffer |
+| Reconsolidation | Open: recall stored as a copy or as a modification |
+| Sleep replay and consolidation | Offline training on replayed episodes with the target masked |
+| Time and place stamp | Not modeled |
+
+*Table 1: Correspondence between the brain's episodic memory system and IM-LEPP2.*
+
 ## Misc
 
 - The event sequence is split into episodes based on the surprisal value in the predictive processing pipelines in the vision module. The hippocampus attaches a time and place stamp to the stored sequences which is not modeled here.
@@ -270,44 +308,6 @@ The executive controller is one of the new elements in the design, and has the f
 *Open questions raised by the authors.* There are two comments in the discussion that are relevant to the design of the episode level model. The first is that a strictly event structured model with static patterns cannot be a complete description of brain activity, since subjects are accumulating information during each event, and the authors suggest that models of the dynamics inside an event would be a natural extension. The second is that information appears to be passed from the lower to the higher levels of the hierarchy primarily at the event boundaries, as in multiscale recurrent neural network models. Since the hippocampus is connected to both the angular gyrus and the posterior medial cortex, which operate at slightly different timescales, they also raise the possibility that event memories are stored at multiple temporal resolutions. This is a possibility and not an established result, but it is the arrangement that we have chosen for the episodic memory in IM-LEPP2, with a separate store and keys for each level of the hierarchy.
 
 Taken together the results provide support for several of the design choices made in this paper, namely the segmentation of experience into nested episodes, the amodal nature of the high level representation, the storage of an episode in memory at its end, the reinstatement of the stored sequence during recall, and the use of stored sequences to anticipate the future. It should be kept in mind that the results are based on fMRI, whose temporal resolution is on the order of seconds, that the stimuli were narratives, and that the experiments cannot tell us anything about the form in which the memories are stored, or how the keys used to retrieve them are computed, which are the questions that we address in the next sections.
-
-
-## Episodic Memory in the Hippocampus and in IM-LEPP2
-
-**Correspondence with IM-LEPP2.** Table 1 summarizes how the elements of episodic memory map onto the IM-LEPP2 model. The episodic store is a non-parametric memory of segmented sequences. Each episode is the sequence of ATL states $zzz_t$ between two event boundaries, where boundaries are detected by surprisal in the pipelines, following Event Segmentation Theory (Zacks et al., 2007). Writing to the store requires no gradient step, which models one-shot learning.
-
-Each episode is stored with one or more keys. Keys are derived from the event-level states of the pipelines above the word level, which are updated at the boundary and so summarize the event. When there are several event levels, each level contributes a key, so that an episode can be retrieved by a coarse cue (the gist) or a fine one. The keys are learned by training the key encoder on partial episodes, so that a mid-episode state, which is what the query will be at recall time, falls near the key of the complete episode. Retrieval is by nearest-neighbor match, which implements pattern completion from a partial cue.
-
-The structural scaffold has no counterpart in the model beyond a positional code applied within each episode. We use relative (rotary) position encodings as a stand-in, and leave learned recurrent position codes of the TEM type as an extension. Schemas correspond to the learned parameters of the prediction modules, in particular the energy function at the event level, which learns the typical sequence of events. They are not stored in the episodic memory. The hippocampal store thus holds specific episodes and their keys, while structural and schematic knowledge resides in the weights.
-
-Recall follows the two routes described in Section 3. The stored sequence either conditions the energy function directly (an implicit route, with no regeneration), or is replayed through the sensory pipelines and integrated in the ATL before being used (an explicit route). The regenerated sequence may differ from the stored one, which reproduces the reconstructive character of human recall. To avoid drift, a modified recall is stored as a copy, not written over the original.
-
-Consolidation is modeled as offline training of the energy function and the pipelines on replayed episodes. The target at each position is the next stored element, with that element and everything after it hidden from the model's conditioning, and the replayed episode excluded from retrieval. Otherwise the model could simply copy the target from memory and nothing would be learned in the weights. Episodes are replayed in priority order of surprisal, interleaved with older material to limit interference.
-
-**Simplifications.** We do not model the time and place stamp, so recall is cued only by content. We do not model pattern separation explicitly. We also do not model the entorhinal scaffold, except through the positional code, and the anatomical division of labor between hippocampal subfields is outside the scope of this paper.
-
-| Brain | IM-LEPP2 |
-|---|---|
-| Hippocampal index (one-shot binding) | Non-parametric store of episodes with keys; write needs no gradient step |
-| Neocortical content (values) | Stored $zzz_t$ sequence (and words, for language) |
-| Pattern completion from a partial cue | kNN retrieval, with keys trained on partial episodes |
-| Entorhinal positional scaffold | Within-episode positional code (rotary); learned recurrent code as extension |
-| Event schemata (neocortex) | Parameters of the energy functions, in particular at the event level |
-| Event boundaries (EST) | Surprisal thresholds at each pipeline level |
-| Reconsolidation | Recall stored as a modified copy |
-| Sleep replay and consolidation | Offline training on replayed episodes with the target masked |
-| Time and place stamp | Not modeled |
-
-*Table 1: Correspondence between the brain's episodic memory system and IM-LEPP2.*
-
-**References for this section**
-
-- Teyler, T. J., and DiScenna, P. (1986). The hippocampal memory indexing theory. *Behavioral Neuroscience*.
-- Whittington, J. C. R., et al. (2020). The Tolman-Eichenbaum machine. *Cell*.
-- Zacks, J. M., et al. (2007). Event perception: a mind/brain perspective. *Psychological Bulletin* 133(2).
-- Summerfield, C., and Stachenfeld, K. (2026). The recipe for intelligence in natural and artificial systems. *Neuron* 114.
-- Tulving, E. (1972). Episodic and semantic memory.
-- [verify] Yassa, M., and Stark, C. (2011), *Trends in Neurosciences*; Tse, D., et al. (2007), *Science*; van Kesteren, M., et al. (2012), *Trends in Neurosciences*.
 
 ## Energy Minimization
 
