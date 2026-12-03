@@ -1,9 +1,9 @@
 ---
 layout: default
-title: " # An Energy based Model for Language and Thinking"
+title: " A Functional Model for Cognition and Memory"
 ---
 
-# An Energy based Model for Language and Thinking
+# A Functional Model for Cognition and Memory
 
 ## Introduction
 
