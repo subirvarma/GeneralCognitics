@@ -309,13 +309,35 @@ The executive controller is one of the new elements in the design, and has the f
 
 Taken together the results provide support for several of the design choices made in this paper, namely the segmentation of experience into nested episodes, the amodal nature of the high level representation, the storage of an episode in memory at its end, the reinstatement of the stored sequence during recall, and the use of stored sequences to anticipate the future. It should be kept in mind that the results are based on fMRI, whose temporal resolution is on the order of seconds, that the stimuli were narratives, and that the experiments cannot tell us anything about the form in which the memories are stored, or how the keys used to retrieve them are computed, which are the questions that we address in the next sections.
 
-## Energy Minimization
+## Prediction Using Energy Minimization
 
-![](https://subirvarma.github.io/GeneralCognitics/images/stat209.png) 
+The prediction module in IM-LEPP2 plays a critical role in predicting the next state for the various pipelines in the model. In this section we discuss two issues:
+
+ - A biologically plausible mechanism by which this module is implemented in the brain.
+ - Techniques for simulating the prediction module by means of an artificial neural network.
+
+About a hundred years ago, physicists proposed the Ising model as an explanation for the phenomenon of magnetism (see [paper 1](https://subirvarma.github.io/GeneralCognitics/2025/11/24/statmech1.html) for discussion of this model). 
+Consider a system consisting of a set of nodes, each of which can be in state $$ or $-1$. 
+This model proposed that the nodes interact with each other and this probabilistically influences that state that a node finds itself in. In particular, the probability that a node is in state $1$ is given by
+
+$$ p(\sigma_k = 1) = p_k = {1\over{1 + \exp(-\beta h_k)}} $$
+
+where $\beta={1\over T}$ is the inverse of the temperature, and
+
+$$ h_k = J\sum_i \sigma_i $$
+
+where the summation is taken over all the nodes $i$ that are interacting with node $k$. It was shown that the Ising model in two dimensions exhibits phase transitions below some critical temperature $T_c$.
+
+$$ h_k = \sum_i w_{ki}\sigma_i + b_k $$
+
+
+
+
+![](https://subirvarma.github.io/GeneralCognitics/images/stat228.png) 
 
 Figure 4: Energy minimization steps in the prediction module
 
-We will adopt the methodology of directly minimizing the energy function $E_W(x;zz_m,{zzz_m}) through multiple gradient descent steps, which results in an iterative computation with a natural termination criteria. The output of this algorithm $xx_{m+1}$ is obtained by solving the optimization problem
+We will adopt the methodology of directly minimizing the energy function $E_W(x;zz_m,{zzz_m})$ through multiple gradient descent steps, which results in an iterative computation with a natural termination criteria. The output of this algorithm $xx_{m+1}$ is obtained by solving the optimization problem
 
 $$ xx_{m+1} = arg\ min_{x}\ E_W(x; zz_m,{zzz_m}) $$
 
@@ -327,7 +349,7 @@ where $\lambda$ is the step size. This iterative computation is repeated until $
 
 **Estimating Model Parameters**
 
-Given $$xx^N_{m+1}$$ which is the result of the gradient descent after $N$ steps, and and the corresponding ground truth value $$zz_{m+1}$, 
+Given $xx^N_{m+1}$ which is the result of the gradient descent after $N$ steps, and and the corresponding ground truth value $zz_{m+1}$, 
 the parameters $W$ of the energy landscape can be learnt by solving the minimization problem (The parameter $N$ is kept fixed during training, while during inference it varies depending on the difficulty of the prediction).
 
 $$  L_{MSE}(W) = ||xx^N_{m+1} - zz_{m+1}||^2 $$
