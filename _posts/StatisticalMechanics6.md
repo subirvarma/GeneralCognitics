@@ -311,6 +311,28 @@ Taken together the results provide support for several of the design choices mad
 
 ## Prediction Using Energy Minimization
 
+The IM-LEPP2 system models the process of prediction by using an energy function $E_W$. In this section we explore the inner structure of this function  and how it can be learnt.
+At a high level, the problem boils down to the following: Given a sequence of $K$ input-output vector pairs $(zz_n, zz_{n+1}),(zz_{n+1}, zz_{n+2})....,(zz_{n+K}, zz_{n+K+1})$, find some function $f_W$ such that $zz_{m+1} = f_W(zz_m)$, where the test vector $zz_m$ falls outside the training data set. This problem falls squarely within the purview of Deep Learning models, and one can model $f_W$ using a feed forward network or a convolutional neural network for example.
+However the model can be made more powerful by formulating it as an iterative computation, as follows: Consider the repeated application of the operator $f_W(x;zz_m)$ so that the 
+partial solution x^t$ is given by
+
+$$  x^t = f_W(x^{t-1};zz_m) $$
+
+where the final prediction $x^T = xx_{m+1}$ after $T$ successive application of $f_W$. The iteration ensures that if the test example is more complex than the training examples, the the system can still get to the answer by carrying out more steps of the iteration. In order to implement this iteration, we need to specify a termination condition, which is a non-trivial problem.
+Energy based models $E_W$ constitute a class of systems that have a natural termination criteria, and work through the minimization
+
+$$ x = \arg\min E_W(x;zz_m) $$
+
+so that an individual step is given by
+
+$$ x^t = x^{t-1} - \lambda\grad_x E_W(x^{t-1};zz_n) $$
+
+where $\lambda$ is the step size of the gradient descent step. This computation is repeated until $x^t$ is at a minima of the energy landscape, so that $E_W(x^t;zz_n) = E_W(x^{t-1};zz_n)$. Hence finding the local minimum of the energy landscape provides a natural mechanism to halt the computation. Note that this iteration can be improved by introducing randomness into it, so that it doesn't get stuck in non-optimal minima (we will have more to say on this shortly).
+
+**Is Prediction Using Energy Minimization Biologically Plausible?**
+
+
+
 The prediction module in IM-LEPP2 plays a critical role in predicting the next state for the various pipelines in the model. In this section we discuss two issues:
 
  - A biologically plausible mechanism by which this module is implemented in the brain.
