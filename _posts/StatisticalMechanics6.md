@@ -325,20 +325,16 @@ $$ x = \arg\min E_W(x;zz_m) $$
 
 so that an individual step is given by
 
-$$ x^t = x^{t-1} - \lambda\grad_x E_W(x^{t-1};zz_n) $$
+$$ x^t = x^{t-1} - \lambda\nabla_x E_W(x^{t-1};zz_n) $$
 
 where $\lambda$ is the step size of the gradient descent step. This computation is repeated until $x^t$ is at a minima of the energy landscape, so that $E_W(x^t;zz_n) = E_W(x^{t-1};zz_n)$. Hence finding the local minimum of the energy landscape provides a natural mechanism to halt the computation. Note that this iteration can be improved by introducing randomness into it, so that it doesn't get stuck in non-optimal minima (we will have more to say on this shortly).
 
 **Is Prediction Using Energy Minimization Biologically Plausible?**
 
+About a hundred years ago, physicists proposed the Ising model as an explanation for the phenomenon of magnetism (see [paper 1](https://subirvarma.github.io/GeneralCognitics/2025/11/24/statmech1.html) for discussion of this model). It was modeled by using a system of nodes interacting with each other, such that if the neighbors of any one node were in a particular state (which in the Ising model could be +1 or -1), then that node also had a higher probability of being in that state. This model led to an elegant explanation for the existence of two phases in magnets, and it was later extended to the so-called spin glass systems which featured more complex interactions between nodes. It was subsequently shown that spin-glasses exhibit many more phases in equilibrium, and this property was exploited in the Boltzmann Machine proposed by Hinton and Sejnowski. They showed that the equilibrium state of the Boltzmann Machine could be trained to follow a certain distribution which could be chosen to be the distribution of states from a training dataset. 
+The Boltzmann Machine was restricted to systems with binary nodal states and its design required that the interaction strength between each pair of nodes be specified. However it could be be considered to be an initial model for the prediction module in the brain, and in recent years it has been extended to a class of models called diffusion models that work at a higher level of abstraction, by directly modeling the energy function $E_W(x_1,...,x_N)$
 
 
-The prediction module in IM-LEPP2 plays a critical role in predicting the next state for the various pipelines in the model. In this section we discuss two issues:
-
- - A biologically plausible mechanism by which this module is implemented in the brain.
- - Techniques for simulating the prediction module by means of an artificial neural network.
-
-About a hundred years ago, physicists proposed the Ising model as an explanation for the phenomenon of magnetism (see [paper 1](https://subirvarma.github.io/GeneralCognitics/2025/11/24/statmech1.html) for discussion of this model). 
 Consider a system consisting of a set of nodes, each of which can be in state $$ or $-1$. 
 This model proposed that the nodes interact with each other and this probabilistically influences that state that a node finds itself in. In particular, the probability that a node is in state $1$ is given by
 
@@ -348,9 +344,31 @@ where $\beta={1\over T}$ is the inverse of the temperature, and
 
 $$ h_k = J\sum_i \sigma_i $$
 
-where the summation is taken over all the nodes $i$ that are interacting with node $k$. It was shown that the Ising model in two dimensions exhibits phase transitions below some critical temperature $T_c$.
+where the summation is taken over all the nodes $i$ that are interacting with node $k$. If the system is allowed to evolve, it settles into an equilibrium in which the probability $p(\sigma_1,...,\sigma_n)$ of being in state $(\sigma_1,...,\sigma_n)$ is given by the Boltzmann distribution
+
+$$  p(\sigma_1,...,\sigma_n) = {e^{-\beta E_i}\over{Z}} $$
+
+where $E_i = -J\sum_{i=1}^N\sum_{j=1}^{nn(i)}\sigma_i\sigma_j $$
+
+It was shown that the Ising model in two dimensions exhibits phase transitions below some critical temperature $T_c$, so that in equilibrium there is a net positive magnetization $+m$ or a net negative $-m$. The process of getting to equilibrium can be understood as due to minimization of a free energy function for the system, as first pointed out by Lev Landau. 
+
+$$
+
+
 
 $$ h_k = \sum_i w_{ki}\sigma_i + b_k $$
+
+Th
+
+
+
+
+The prediction module in IM-LEPP2 plays a critical role in predicting the next state for the various pipelines in the model. In this section we discuss two issues:
+
+ - A biologically plausible mechanism by which this module is implemented in the brain.
+ - Techniques for simulating the prediction module by means of an artificial neural network.
+
+
 
 
 
