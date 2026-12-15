@@ -311,10 +311,215 @@ Taken together the results provide support for several of the design choices mad
 
 ## Prediction Using Energy Minimization
 
+In order to design the prediction module, the following problem has to be solved: Given a training sequence of $K$ input-output vector pairs $(zz_n, zz_{n+1}),(zz_{n+1}, zz_{n+2})....,(zz_{n+K}, zz_{n+K+1})$, find some function $f_W$ such that $zz_{m+1} = f_W(zz_m)$, where the test vector $zz_m$ falls outside the training data set. 
+We will adopt an energy based approach to solving this problem.
+
+Modern generative EBMs are based on the idea of approximating the training data distribution $p(x|y)$ by a Boltzmann distribution $p_W(x|y$ and then sampling from it. 
+Recall that if $E_W$ is the energy function for the model, then its Boltzmann distribution can be written as
+
+$$  p_W(x|y) = {e^{-E_W(x;y)}\over{Z_W}} $$
+
+where $Z_W$ is the partition function, and in general getting an estimate for it is a challenging problem.
+
+
+**Hinton's original design for training the Boltzmann machine got around this by sampling from $p_W$, which can be done without knowing $Z_W$, but unfortunately this algorithm was not able to scale up.
+Modern EBMs solve this problem by borrowing an idea that was used in the simulated annealing algorithm, i.e., introducing noise into the system and then gradually reducing it as the sampling progresses.**
+
+**It was also discovered recently that there is a way to sample from EBMs based on estimating the gradient of the energy function ${\partial E_W\over{\partial x_i}}$, also called the score function. This allows us to generate samples from the probability distribution $p_W(x_1,...,x_N)$ without knowing what its energy function $E_W$ is. 
+This fundamental idea was discovered by several people around the turn of the millennium, and underlies a generative EBM model called Noise Conditioned Score Networks or NCSN.** 
+
+**In order to fully exploit these ideas, we also need to generalize beyond the quadratic energy functions used in Boltzmann machines.
+ANNs are well suited for this task, since they provide us with a way to to model arbitrarily complex functions. Thus the energy function $E_W(x_1,...,x_N)$ is now a neural network and the
+parameters $W$ of the ANN play the role of interaction strengths in the original Boltzmann machine.
+Using this idea it becomes possible to replace the quadratic energy function in the Boltzmann machine, with an ANN which can potentially have hundreds of thousands of parameters and this results in an enormous increase in the modeling power of the resulting EBM. This also enables modern EBMs to piggyback on the advances in ANNs in recent years with powerful models such as convolutional neural networks (CNNs) and transformers used to model $E_W$.**
+
+In order to design EBMs there are two problems that have to be solved:
+
+- How to sample from these models since the Gibbs sampling used in classical Boltzmann machines only applies for quadratic energy functions.
+- How to train these models, since Hinton's algorithm for training the Boltzmann machines cannot be used anymore.
+
+Early EBMs from the 1980s, such as the Boltzmann Machine, feature relatively simple energy functions
+
+$$  E_W = -\sum_i\sum_{j\lt i} w_{ij} \sigma_i\sigma_j - \sum_i b_i \sigma_i $$
+
+where $\sigma_i$ is the spin at node $i$, which can take values ${+1,-1}$, $w_{ij}$ is the symmetric strength of the interaction between nodes $i$ and $j$ and $b_i$ the threshold for activating node $i$. The spins in these networks are updated using Gibbs sampling
+
+$$ p(\sigma_k = 1\vert \sigma_1,..,\sigma_{k-1},\sigma_{k+1},...,\sigma_N) = p_k = {1\over{1 + e^{-\beta h_k}}} $$
+
+where $h_k = \sum w_{ki}\sigma_i + b_k$. 
+Repeated sampling results in the network state gradually moving to an equilibrium configuration which corresponds to a local minima for the energy function.
+Gibbs sampling only works if we are able to compute this conditional probability, if the energy function is modeled by an ANN (such as those in the lower part of Figure 2) then clearly this procedure no longer holds. 
+
+Fortunately there is a way to sample from an EBM without knowing the inter-connection strengths between its nodes, and this is given by the iteration of the Langevin dynamics.
+The discrete time version of Langevin dynamics is given by the iteration
+
+$$ x^i_{n+1} = x^i_n -\eta {\partial \log p_W(x^1,_n,...,x^N_n)\over{\partial x^i_n}} +\sqrt{2\eta}\epsilon_n,\ \ n = 0,1,2,...  $$
+
+Using vector notation this can also be written as
+
+$$ X_{n+1} = X_n -\eta \nabla_x \log p_W(X) +\sqrt{2\eta}\epsilon_n,\ \ n = 0,1,2,...  $$
+
+where $X_n = (x^1_n,...,x^N_n)$ is the state vector and $\nabla = ({\partial\over{\partial x^1_n}},...,{\partial\over{\partial x^N_n}})$ is the differential operator. 
+$X_0$ is usually initialized from the Gaussian distribution, $\eta>0$ is the step size and the noise vector $\epsilon_n$ is distributed according to the Gaussian $N(0,I)$. It can be shown that in equilibrium, the distribution of $X_n$ converges to $p_W(X)$  exponentially fast as $n\rightarrow\infty$ (see [Roberts and Tweedie](https://projecteuclid.org/journals/bernoulli/volume-2/issue-4/Exponential-convergence-of-Langevin-distributions-and-their-discrete-approximations/bj/1178291835.full) for a proof). Since in EBMs we want the distribution $p_W(X)$ to converge to the Boltzmann distribution, substituting $p_W(X) = {e^{-E_W(X)}\over Z_W}$ results in
+
+$$ X_{n+1} = X_n -\eta \nabla_x E_W(X) +\sqrt{2\eta}\epsilon_n,\ \ n = 0,1,2,...  $$
+
+Note that by taking the derivative $\nabla_x p_W(X)$, the dependence on $Z_W$ goes away in the Langevin equation!
+The first two terms on the RHS of this equation are just the Newton method for finding the vector $X$ at which the function $E_W(X)$ is minimized (or equivalently the probability $p_W(X)$ is maximized), while the third term adds some noise to the process. Hence the overall effect is that of moving the system state to regions of lower energy (and higher probability), while the noise term enables the iteration to occassionally jump out of local minima so that there is a greater probability that the iteration ends near a deeper minima. This equation is also sometimes referred to as the Langevin diffusion, especially for its continuous time version.
+
+The beauty of the Langevin diffusion is that enables us to generate samples from the distribution $p_W(X)$ without having to explicitly compute the partition function $Z_W$ or even the energy function $E_W$, all that we need are estimates of the score function $\nabla_x E_W(X)$. This frees us from the necessity of relating the energy function back to the inter-node interactions and enables sampling from arbitrarily complex energy functions. Note that unlike the Gibbs equation the Langevin equation can also be used for the case when the state $X_n$ is a collection of real numbers.
+Although not very well known yet, the Langevin diffusion is probably the most important equation in the modern theory of generative models.
+
+### The Maximum Likelihood (MLE) Algorithm
+
+As before let $p(X)$ and $p_W(X)$ be the probability distributions for the training examples and the model respectively. Since it is an EBM, we can write $p_W(X)$ as
+
+$$ p_W(X) = {e^{-E_W(X)}\over Z_W}$$
+
+where $X$ is a vector $X=(x^1,...,x^N)$ and the partition function is given by $Z_W = \int e^{-E_W(X)} dX$ as usual. 
+Assuming we are given $M$ training samples $X_1,...,X_M$, 
+in order to learn this model using MLE, we have to maximize the log-likelihood function given by
+
+$$ L(W) = {1\over M}\sum_{i=1}^M \log p_W(X_i) = E_{p(X)}[\log p_W(X)]  $$
+
+This can be written as
+
+$$ L(W) =  -{1\over M}\sum_{i=1}^M E_W(X_i) - \log Z_W $$
+
+The maximization can be done by using the gradient ascent algorithm, 
+$w_i \leftarrow w_i + {\partial L(W)\over{\partial w_i}}, i =1,...,P$, which can be written in vector form as
+
+$$ W\leftarrow W + \nabla_W L(W) $$
+
+but in order to do this we need to estimate $\nabla_W L(W)$ which can be done using the following steps.
+
+Differentiation of $\log\ p_W(X)$ leads to
+
+$$ \nabla_W\log\ p_W(X) = -\nabla_W E_W(X) - \nabla_W \log Z_W $$
+
+The first gradient term $-\nabla_W E_W(X)$ can be evaluated by using an automatic differentiator. 
+It can be shown that (see [Song and Kingma](https://arxiv.org/abs/2101.03288) for a derivation)
+
+$$ \nabla_W \log Z_W = E_{p_W(X)}[-\nabla_W E_W(X)] $$ 
+
+so that
+
+$$ \nabla_W\log p_W(X) = -\nabla_W E_W(X) + E_{p_W(X)}[\nabla_W E_W(X)]  $$
+
+It follows that
+
+$$ \nabla_W L(W) = E_{p(X)}[\nabla\log p_W(X)]   = -E_{p(X)}[\nabla_W E_W(X)] +  E_{p_W(X)}[\nabla_W E_W(X)] $$
+
+The first term in the derivative is evaluated by using samples from the training dataset which are distributed according to $p(X)$, while the second term is evaluated by using samples 
+generated by the model, which are distributed according to $p_W(X)$.
+The first term decreases the energy for data points that belong to the training set, while the second term increases the energy for data samples that are generated from the model. 
+For the case when $E_W(X)$ is a expressed by an ANN such a transformer or a CNN, this derivative can be computed using automatic differentiators.
+
+The MLE based technique hinges on getting samples from the model which are distributed according to $p_W(X)$ and since we can no longer use Gibbs sampling, we resort to using Langevin sampling instead
+
+$$ X_{n+1} = X_n - \eta\nabla_X E_W(X_n) +\sqrt{2\eta}\epsilon _n $$
+
+where $\epsilon_n$ is drawn from a normal distribution $N(0,I)$. The gradient $\nabla_X E_W(X)$ can be computed using automatic differentiators.
+
+This algorithm suffers from the same issues that plagued the Boltzmann machine and led to long sampling times thus limiting its scalability to few hundred nodes at most.
+[Gap, Song et.al.](https://arxiv.org/abs/2012.08125) proposed a way to get around this problem, and this is covered in the next section.
+
+Recall that in Part 2 we showed that for the Boltzmann machine the gradient for the loss function is given by the Hebbian learning rule
+
+$$ {\partial L(W)\over{\partial w_{ij}}}  = \beta (<\sigma_i\sigma_j>_{data} - <\sigma_i\sigma_j>_{model}) $$
+
+This is a special case for the more general equation above, and can be recovered by noting that the energy function for the Boltzmann machine is given by
+
+$$  E = -\sum_{i}\sum_{j\lt i}w_{ij}\sigma_i\sigma_j - \sum_{i}\sigma_{i} b_i $$
+
+### The Diffusion Recovery Likelihood (DRL) Algorithm
+
+Just as for the NCSN algorithm used with score matching, the DRL algorithm is also based on the idea of injecting noise at various levels of intensity during the sampling process. 
+Before we describe this, lets look at MLE for the case when the data samples $X$ are perturbed by Gaussian noise so that
+
+$$  X' = X + \sigma\epsilon $$
+
+where as before $\epsilon$ is distributed according to $N(0,I)$. We will try recover the data samples $X$ from the noise samples $X'$ by using an EBM model with parameters $W$.
+If as before, $p_W(X)$ is distributed according to
+
+$$ p_W(X) = {e^{-E_W(X)}\over Z_W}$$
+
+then using Bayes rule it can be shown that the conditional probability $p_W(X\vert X')$ is distributed according to
+
+$$ p_W(X\vert X') = {1\over Z'_W} e^{-E_W(X) - {1\over{2\sigma^2}}\vert\vert X'-X\vert\vert^2} $$
+
+where $Z_W = \int e^{-E_W(X) - {1\over{2\sigma^2}}\vert\vert X'-X\vert\vert^2} dX$ is the partition function for the conditional EBM. The extra quadratic term causes the resulting energy landscape to be localized around $X'$, thus making it less multi-modal and easier to sample from. When $\sigma$ is small, the conditional distribution is approximately single mode Gaussian.
+
+We can define a maximum likelihood function $J(W)$ for the conditional distribution, given by
+
+$$ J(W) = {1\over M}\sum_{i=1}^M \log p_W(X_i\vert X'_i) $$
+
+and the objective is to recover the clean sample $X_i$ from the noisy sample $X'_i$ by maximizing this likelihood. It can be shown that the corresponding Langevin sampling is given by
+
+$$ X_{n+1} = X_n - {\eta}[[\nabla_X E_W(X_n) - {1\over{\sigma^2}}(X'_n-X_n)] +\sqrt{2\eta}\epsilon _n $$
+
+When this iteration converges the resulting $X$ value will be distributed according to $p_W(X\vert X')$. 
+
+The model is then updated according to $W\leftarrow W + \nabla_W L(W)$, where the gradient is given by
+
+$$ \nabla_W L(W) = -E_{p(X\vert X')}[\nabla_W E_W(X)] +  E_{p_W(X\vert X')}[\nabla_W E_W(X)] $$
+
+Note that the term ${1\over{\sigma^2}}(X'_n-X_n)$ does not appear in this equation since its derivative with respect to $W$ is zero.
+It can be shown that given enough data, maximizing $J(W)$ leads to unbiased estimates of the parameters $W$ (see Appendix A2 in [Gao, Song et.al.  ](https://arxiv.org/abs/2012.08125) for a proof).
+
+Since the recovery likelihood method described to recover $X$ from $X'$ works well only well the noise level $\sigma$ is small, we can use the same trick as in the NCSN algorithm, and learn a sequence of recovery likelihoods, each of which has a small noise level. In order to do this, a data sample $X(0)$ is perturbed in a sequence of steps to create noisy samples $X(1),...,X(T)$ given by
+
+$$ X(t+1) = \sqrt{1-\sigma^2(t+1)} X(t) + \sigma(t+1)\epsilon_{t+1},\ \ t=0,1,...,T-1 $$
+
+Defining $Y(t) = \sqrt{1-\sigma^2(t+1)} X(t)$, we get a sequence of conditional EBMs
+
+$$ p(Y(t)\vert X(t+1)) = {1\over{Z'_W(X(t+1),t)}} e^{-E_W(Y(t),t) -{1\over{2\sigma^2(t)}} \vert\vert X(t+1)-Y(t)\vert\vert^2}\ \ \ \ t=0,1,...T-1 $$
+
+where $E_W(Y(t),t)$ is defined by an ANN with parameters $W$ which is conditioned on $t$. 
+The corresponding Langevin sampling of the conditional distribution is given by
+
+$$ Y_{n+1}(t) = Y_n(t) - \eta[\nabla_Y E_W(Y_n(t),t) -  {1\over{\sigma^2(t)}} (X(t+1)-Y_n(t))] +\sqrt{2\eta}\epsilon _n,\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ (17) $$
+
+Once we have a sample from the conditional distribution $p_W(Y\vert X(t+1))$, it is plugged into the expression for the gradient of the log likelihhod loss function
+
+$$ \nabla_W L(W,t) = -E_{p(Y\vert X(t+1))}[\nabla_W E_W(Y,t)] +  E_{p_W(Y\vert X(t+1))}[\nabla_W E_W(Y,t)] $$
+
+which then gets plugged into $W\leftarrow W + \eta \nabla_W L(W,t)$  to estimate the model weights.
+Given $X(t+1)$, the $Y$ sample is drawn from the training data for the first expectation, while it is drawn from the conditional distribution $p_W(Y\vert X(t+1))$ defined by the model with parameters $W$ using the Langevin sampling equation given above, for the second expectation. 
+
+Note that the DRL training algorithm does not involve the use of the backprop algorithm, and the learning happened by way of sampling.
+This makes it somewhat of a rarity in the modern world of AI systems, and also increases the possibility that the brain employs something similar (especially since no evidence of backprop has been found in the brain).
+
+The complete training and inference algorithms are given below. Note that during inference we start with a pure noise image $X(T)$, and the gradually denoise it by successively sampling from the conditional probability $p_W(X(t)\vert X(t+1))$ until we get to $X(0)$.
+The output $X(t)$ of step $t$ is then fed into the fed into the next step to estimate $X(t-1)$.
+
+![](https://subirvarma.github.io/GeneralCognitics/images/stat64.png) 
+
+
+![](https://subirvarma.github.io/GeneralCognitics/images/stat69.png) 
+
+Figure 8: Illustrating a single stage of the DRL algorithm
+
+The above figure summarizes a single stage of the DRL algorithm. Note that in this case we are explicitly computing the energy function and then differentiating it to do the Langevin sampling.
+
+
+-------------------------------------------
+
+There also has been progress in training algorithms for EBMs. Hinton's original algorithm for training Boltzmann Machines was based on the concept of maximizing the likelihood function for the training data (or equivalently minimizing the KL divergence between the training data distribution and the model provided distribution). 
+This solution was based on Gibbs sampling and led to excessive convergence times.
+The resolution to this problem required some fundamental advances in theory, and interestingly enough the core idea that finally solved it is related to the idea of simulated annealing that was described in Part 1. It was recognized that the problem had to do with the inefficient sampling of multi-modal distributions, and the solution involved mixing noise to the system state in order to make the distribution closer to unimodal. More important was the idea of introducing this noise at various levels of intensity and then gradually reducing it from high to low values during the sampling process. It was shown that this indeed solved the multi-modality problem and led to model outputs that are currently the state of the art in image generation. These models generally go by the name of diffusion models and can be considered to be the modern versions of the Boltzmann Machines with upgraded energy functions and training algorithms.
+
+All these advances in EBM models are impressive, but is there any fundamental benefit to using them over non-EBM models since it seems that both types of models are equally good at various tasks? The current generation of non-EBM models are based on the backprop algorithm for training, and this can be considerably accelerated with the help of GPUs. However this comes with the problem of sky-rocketing energy consumption for large model sizes. If EBM models can be engineered for lower energy consumption then this would constitute a major benefit.  If the sampling operation is implemented using analog components and can take advantage of the
+the physical properties of the hardware substrate on which these systems are built then it can potentially lead to huge savings in energy consumption.
+
+### An Alternative Approach to Energy Minimization
+
 The IM-LEPP2 system models the process of prediction by using an energy function $E_W$. In this section we explore the inner structure of this function  and how it can be learnt.
-At a high level, the problem boils down to the following: Given a sequence of $K$ input-output vector pairs $(zz_n, zz_{n+1}),(zz_{n+1}, zz_{n+2})....,(zz_{n+K}, zz_{n+K+1})$, find some function $f_W$ such that $zz_{m+1} = f_W(zz_m)$, where the test vector $zz_m$ falls outside the training data set. This problem falls squarely within the purview of Deep Learning models, and one can model $f_W$ using a feed forward network or a convolutional neural network for example.
+At a high level, the problem boils down to the following: Given a sequence of $K$ input-output vector pairs $(zz_n, zz_{n+1}),(zz_{n+1}, zz_{n+2})....,(zz_{n+K}, zz_{n+K+1})$, find some function $f_W$ such that $zz_{m+1} = f_W(zz_m)$, where the test vector $zz_m$ falls outside the training data set. 
+
+This problem falls squarely within the purview of Deep Learning models, and one can model $f_W$ using a feed forward network or a convolutional neural network for example.
 However the model can be made more powerful by formulating it as an iterative computation, as follows: Consider the repeated application of the operator $f_W(x;zz_m)$ so that the 
-partial solution x^t$ is given by
+partial solution $x^t$ is given by
 
 $$  x^t = f_W(x^{t-1};zz_m) $$
 
@@ -328,6 +533,30 @@ so that an individual step is given by
 $$ x^t = x^{t-1} - \lambda\nabla_x E_W(x^{t-1};zz_n) $$
 
 where $\lambda$ is the step size of the gradient descent step. This computation is repeated until $x^t$ is at a minima of the energy landscape, so that $E_W(x^t;zz_n) = E_W(x^{t-1};zz_n)$. Hence finding the local minimum of the energy landscape provides a natural mechanism to halt the computation. Note that this iteration can be improved by introducing randomness into it, so that it doesn't get stuck in non-optimal minima (we will have more to say on this shortly).
+
+**Estimating Model Parameters**
+
+Given $xx^N_{m+1}$ which is the result of the gradient descent after $N$ steps, and and the corresponding ground truth value $zz_{m+1}$, 
+the parameters $W$ of the energy landscape can be learnt by solving the minimization problem (The parameter $N$ is kept fixed during training, while during inference it varies depending on the difficulty of the prediction).
+
+$$  L_{MSE}(W) = ||xx^N_{m+1} - zz_{m+1}||^2 $$
+
+Strictly speaking this requires a differentiation through the underlying optimization procedure (see [Finn et.al.](https://arxiv.org/abs/1703.03400)), which involves the computation of second order gradients across optimization steps. However it has been found (see [Du et.al.](https://arxiv.org/abs/2206.15448)) truncating the back-propagation to the last optimization step maintains good performance at faster training speed.
+
+An alternative probabilistic algorithm for doing EBMs is by using several stages of noise annealing, with Langevin diffusion steps at each stage. This algorithm requires us to use a preset number of annealing stages, since the noise series has to follow a pre-defined schedule. This works well for image prediction systems, however in the case of language and reasoning models, the number of stages is a function of the level of difficulty of the problem being solved and hence cannot be set in advance. Working directly with the energy function avoids this problem since we can vary the number of stages as a function of a stopping rule. The direct energy based approach has the following additional benefits:
+
+![](https://subirvarma.github.io/GeneralCognitics/images/stat210.png) 
+
+Figure 5: A Model for the Energy Function
+
+Figure 5 shows a model for computing the energy function $E(x;zz_m;{zzz_m})$. Following the encoder Transformer architecture, it consists of two stages: The first stage uses cross attention between the current state $x$ and the retrieved information, either from working memory or episodic memory (One can also have a design in which the two are concatenated together, for now we will assume that one or the other is chosen under the direction of the Executive Controller). The cross attention operation retrieves the parts of the memory that are most relevant to the state of the pipeline. It is followed by a feed forward network or FFN. I have chosen to feed $zz_m$ directly into the FFN rather than through the cross attention, with the reasoning being that cross attention is a mechanism for choosing the relevant part of a sequence while $zz_m$ is current state of the pipeline and serves as a type of short term memory.
+
+Note 1: In the Transformer architecture the FFN follows a three layer design and plays the role of a key-value parametric memory and has a particular design with non-linearity in the middle layer, but not in the other two layers. 
+It is not clear whether we should follow the same design. For example the energy function in  [Du et.al.](https://arxiv.org/abs/2206.15448) (see Table 01) uses the ReLu activation all layers. Strictly speaking the FFN is not acting as a key-value memory in IM-LEPP2, since the parametric memory is captured in the minima of the energy landscape $E_W$.
+
+Note 2: We can presumably add a positional encoder to the recalled memory sequences. Do you have any opinion for the best way to do this? Please see [Fountas et.al](https://arxiv.org/abs/2407.09450) for a Transformer architecture which has modified to use episodic memory. They use a fixed positional embedding as in [Raffel et.al](https://arxiv.org/abs/1910.10683). In general I am wondering whether the design can learn anything from design of scaffoldings in the hippocampus (as in the TEM machine).
+If you take a look at [Zacks et al](https://pmc.ncbi.nlm.nih.gov/articles/PMC2852534/) they talk about event models that provide a stable representation of the current event to guide perceptual processing and event schemata that contain previously learned information about sequential structure of activity. I am assuming these have o do with how information is organized in the hippocampus, with positional embeddings being one way to do this. I haven't read the TEM paper in detail, but does it show a way in which these structures can be learnt from data? If so how can we incorporate the ideas from there into IM-LEPP2?
+
 
 **Is Prediction Using Energy Minimization Biologically Plausible?**
 
@@ -352,16 +581,7 @@ where $E_i = -J\sum_{i=1}^N\sum_{j=1}^{nn(i)}\sigma_i\sigma_j $$
 
 It was shown that the Ising model in two dimensions exhibits phase transitions below some critical temperature $T_c$, so that in equilibrium there is a net positive magnetization $+m$ or a net negative $-m$. The process of getting to equilibrium can be understood as due to minimization of a free energy function for the system, as first pointed out by Lev Landau. 
 
-$$
-
-
-
 $$ h_k = \sum_i w_{ki}\sigma_i + b_k $$
-
-Th
-
-
-
 
 The prediction module in IM-LEPP2 plays a critical role in predicting the next state for the various pipelines in the model. In this section we discuss two issues:
 
@@ -387,29 +607,6 @@ $$  x^t = x^{t-1} - \lambda\nabla_x E_W(x; zz_m,{zzz_m})  $$
 
 where $\lambda$ is the step size. This iterative computation is repeated until $x^t$ is at a local minima of the energy landscape. Thus finding a local minima provides a natural mechanism to halt the iterative computation. 
 
-**Estimating Model Parameters**
-
-Given $xx^N_{m+1}$ which is the result of the gradient descent after $N$ steps, and and the corresponding ground truth value $zz_{m+1}$, 
-the parameters $W$ of the energy landscape can be learnt by solving the minimization problem (The parameter $N$ is kept fixed during training, while during inference it varies depending on the difficulty of the prediction).
-
-$$  L_{MSE}(W) = ||xx^N_{m+1} - zz_{m+1}||^2 $$
-
-Strictly speaking this requires a differentiation through the underlying optimization procedure (see [Finn et.al.](https://arxiv.org/abs/1703.03400)), which involves the computation of second order gradients across optimization steps. However it has been found (see [Du et.al.](https://arxiv.org/abs/2206.15448)) truncating the back-propagation to the last optimization step maintains good performance at faster training speed.
-
-An alternative probabilistic algorithm for doing EBMs is by using several stages of noise annealing, with Langevin diffusion steps at each stage. This algorithm requires us to use a preset number of annealing stages, since the noise series has to follow a pre-defined schedule. This works well for image prediction systems, however in the case of language and reasoning models, the number of stages is a function of the level of difficulty of the problem being solved and hence cannot be set in advance. Working directly with the energy function avoids this problem since we can vary the number of stages as a function of a stopping rule. The direct energy based approach has the following additional benefits:
-
-
-![](https://subirvarma.github.io/GeneralCognitics/images/stat210.png) 
-
-Figure 5: A Model for the Energy Function
-
-Figure 5 shows a model for computing the energy function $E(x;zz_m;{zzz_m})$. Following the encoder Transformer architecture, it consists of two stages: The first stage uses cross attention between the current state $x$ and the retrieved information, either from working memory or episodic memory (One can also have a design in which the two are concatenated together, for now we will assume that one or the other is chosen under the direction of the Executive Controller). The cross attention operation retrieves the parts of the memory that are most relevant to the state of the pipeline. It is followed by a feed forward network or FFN. I have chosen to feed $zz_m$ directly into the FFN rather than through the cross attention, with the reasoning being that cross attention is a mechanism for choosing the relevant part of a sequence while $zz_m$ is current state of the pipeline and serves as a type of short term memory.
-
-Note 1: In the Transformer architecture the FFN follows a three layer design and plays the role of a key-value parametric memory and has a particular design with non-linearity in the middle layer, but not in the other two layers. 
-It is not clear whether we should follow the same design. For example the energy function in  [Du et.al.](https://arxiv.org/abs/2206.15448) (see Table 01) uses the ReLu activation all layers. Strictly speaking the FFN is not acting as a key-value memory in IM-LEPP2, since the parametric memory is captured in the minima of the energy landscape $E_W$.
-
-Note 2: We can presumably add a positional encoder to the recalled memory sequences. Do you have any opinion for the best way to do this? Please see [Fountas et.al](https://arxiv.org/abs/2407.09450) for a Transformer architecture which has modified to use episodic memory. They use a fixed positional embedding as in [Raffel et.al](https://arxiv.org/abs/1910.10683). In general I am wondering whether the design can learn anything from design of scaffoldings in the hippocampus (as in the TEM machine).
-If you take a look at [Zacks et al](https://pmc.ncbi.nlm.nih.gov/articles/PMC2852534/) they talk about event models that provide a stable representation of the current event to guide perceptual processing and event schemata that contain previously learned information about sequential structure of activity. I am assuming these have o do with how information is organized in the hippocampus, with positional embeddings being one way to do this. I haven't read the TEM paper in detail, but does it show a way in which these structures can be learnt from data? If so how can we incorporate the ideas from there into IM-LEPP2?
 
 
 ## Transformer Models
