@@ -311,80 +311,71 @@ Taken together the results provide support for several of the design choices mad
 
 ## Prediction Using Energy Minimization
 
-In order to design the prediction module, the following problem has to be solved: Given a training sequence of $K$ input-output vector pairs $(zz_n, zz_{n+1}),(zz_{n+1}, zz_{n+2})....,(zz_{n+K}, zz_{n+K+1})$, find some function $f_W$ such that $zz_{m+1} = f_W(zz_m)$, where the test vector $zz_m$ falls outside the training data set. 
-We will adopt an energy based approach to solving this problem.
+In order to design the prediction module, the following problem has to be solved: Given a training sequence of $K$ input-output vector pairs $(zz_n, zz_{n+1}),(zz_{n+1}, zz_{n+2})....,(zz_{n+K}, zz_{n+K+1})$, find a technique that allows us to predict an approximation $xx_{m+1}$ to $zz_{m+1}$ (given $zz_m$). One way to look at this problem is by noting that $zz_m$ and $zz_{m+1}$ are both grounded by information from the sensory organs, and evolve according to some probabilistic distribution $p(x|zz_m)$. Then the objective of the estimation problem reduces to estimating a distribution $p_W(x|zz_m)$ that approximates $p(x|zz_m)$, and then sampling from it to generate $xx_{m+1}$.. 
 
-Modern generative EBMs are based on the idea of approximating the training data distribution $p(x|y)$ by a Boltzmann distribution $p_W(x|y$ and then sampling from it. 
-Recall that if $E_W$ is the energy function for the model, then its Boltzmann distribution can be written as
+We will adopt the energy based approach to solving this problem that result in in Energy Based Models or EBMs.
+Recall that if $E_W$ is the energy function for the prediction module, then its Boltzmann distribution can be written as
 
-$$  p_W(x|y) = {e^{-E_W(x;y)}\over{Z_W}} $$
+$$  p_W(X|Y) = {e^{-E_W(X;Y)}\over{Z_W(Y)}} $$
 
-where $Z_W$ is the partition function, and in general getting an estimate for it is a challenging problem.
+where $X$ and $Y$ are vectors $X=(x^1,...,x^K), Y = (y^1,...,y^L)$ and $Z_W(Y) = \int e^{-E_W(X;Y)} dX$ is the partition function, and in general getting an estimate for it is a challenging problem.
+This problem was first tackled by Hinton and his collaborators in the 1990s with the invention of the Boltzmann Machine. Inspired by spin glass models from condensed matter physics, this system explicitly modeled the energy $E_W$ by defining node to node interaction strengths that were learnt in the training process. The Boltzmann Machine got around the problem of estimating $Z_W$ by sampling from $p_W$, which can be done without knowing $Z_W$. Unfortunately the resulting training algorithm, called the contrastive-divergence algorithm, was not able to scale up to large network sizes.
+Modern EBMs solve this problem by borrowing an idea that was used in the simulated annealing algorithm, i.e., introducing noise into the system and then gradually reducing it as the sampling progresses. These are known as diffusion models and they are behind the progress seen in realistic image generation systems in recent years.
 
-
-**Hinton's original design for training the Boltzmann machine got around this by sampling from $p_W$, which can be done without knowing $Z_W$, but unfortunately this algorithm was not able to scale up.
-Modern EBMs solve this problem by borrowing an idea that was used in the simulated annealing algorithm, i.e., introducing noise into the system and then gradually reducing it as the sampling progresses.**
-
-**It was also discovered recently that there is a way to sample from EBMs based on estimating the gradient of the energy function ${\partial E_W\over{\partial x_i}}$, also called the score function. This allows us to generate samples from the probability distribution $p_W(x_1,...,x_N)$ without knowing what its energy function $E_W$ is. 
-This fundamental idea was discovered by several people around the turn of the millennium, and underlies a generative EBM model called Noise Conditioned Score Networks or NCSN.** 
-
-**In order to fully exploit these ideas, we also need to generalize beyond the quadratic energy functions used in Boltzmann machines.
-ANNs are well suited for this task, since they provide us with a way to to model arbitrarily complex functions. Thus the energy function $E_W(x_1,...,x_N)$ is now a neural network and the
+It was also discovered recently that there is a way to sample from EBMs based on estimating the gradient of the energy function ${\partial E_W\over{\partial x_i}}$, also called the score function. This allows us to generate samples from the probability distribution $p_W(x|y)$ without knowing what its energy function $E_W$ is. 
+This fundamental idea was discovered by several people around the turn of the millennium, and underlies a generative EBM model called Noise Conditioned Score Networks or NCSN.
+In order to fully exploit these ideas, we also need to generalize beyond the quadratic energy functions used in Boltzmann machines.
+ANNs are well suited for this task, since they provide us with a way to to model arbitrarily complex functions. Thus the energy function $E_W(x|y)$ is now a neural network and the
 parameters $W$ of the ANN play the role of interaction strengths in the original Boltzmann machine.
-Using this idea it becomes possible to replace the quadratic energy function in the Boltzmann machine, with an ANN which can potentially have hundreds of thousands of parameters and this results in an enormous increase in the modeling power of the resulting EBM. This also enables modern EBMs to piggyback on the advances in ANNs in recent years with powerful models such as convolutional neural networks (CNNs) and transformers used to model $E_W$.**
+Using this idea it becomes possible to replace the quadratic energy function in the Boltzmann machine, with an ANN which can potentially have hundreds of thousands of parameters and this results in an enormous increase in the modeling power of the resulting EBM. This also enables modern EBMs to piggyback on the advances in ANNs in recent years with powerful models such as convolutional neural networks (CNNs) and transformers used to model $E_W$.
 
 In order to design EBMs there are two problems that have to be solved:
 
-- How to sample from these models since the Gibbs sampling used in classical Boltzmann machines only applies for quadratic energy functions.
+- How to sample from these models since the Gibbs sampling used in Boltzmann machines only applies for quadratic energy functions.
 - How to train these models, since Hinton's algorithm for training the Boltzmann machines cannot be used anymore.
 
-Early EBMs from the 1980s, such as the Boltzmann Machine, feature relatively simple energy functions
+Boltzmann Machines featured relatively simple energy functions
 
 $$  E_W = -\sum_i\sum_{j\lt i} w_{ij} \sigma_i\sigma_j - \sum_i b_i \sigma_i $$
 
-where $\sigma_i$ is the spin at node $i$, which can take values ${+1,-1}$, $w_{ij}$ is the symmetric strength of the interaction between nodes $i$ and $j$ and $b_i$ the threshold for activating node $i$. The spins in these networks are updated using Gibbs sampling
+where $\sigma_i$ is the spin at node $i$, which can take values ${+1,-1}$, $w_{ij}$ is the symmetric strength of the interaction between nodes $i$ and $j$ and $b_i$ the threshold for activating node $i$. The spins in these networks are probabilistically updated using Gibbs sampling
 
 $$ p(\sigma_k = 1\vert \sigma_1,..,\sigma_{k-1},\sigma_{k+1},...,\sigma_N) = p_k = {1\over{1 + e^{-\beta h_k}}} $$
 
 where $h_k = \sum w_{ki}\sigma_i + b_k$. 
 Repeated sampling results in the network state gradually moving to an equilibrium configuration which corresponds to a local minima for the energy function.
-Gibbs sampling only works if we are able to compute this conditional probability, if the energy function is modeled by an ANN (such as those in the lower part of Figure 2) then clearly this procedure no longer holds. 
+Gibbs sampling only works if we are able to compute this conditional probability, if the energy function is modeled by an ANN then clearly this procedure no longer holds. 
 
-Fortunately there is a way to sample from an EBM without knowing the inter-connection strengths between its nodes, and this is given by the iteration of the Langevin dynamics.
+Fortunately there is a way to sample from an EBM without knowing the inter-connection strengths between its nodes, and this is given by a stochastic sampling procedure called Langevin dynamics.
 The discrete time version of Langevin dynamics is given by the iteration
 
-$$ x^i_{n+1} = x^i_n -\eta {\partial \log p_W(x^1,_n,...,x^N_n)\over{\partial x^i_n}} +\sqrt{2\eta}\epsilon_n,\ \ n = 0,1,2,...  $$
-
-Using vector notation this can also be written as
-
-$$ X_{n+1} = X_n -\eta \nabla_x \log p_W(X) +\sqrt{2\eta}\epsilon_n,\ \ n = 0,1,2,...  $$
+$$ X_{n+1} = X_n -\eta \nabla_x \log p_W(X|Y) +\sqrt{2\eta}\epsilon_n,\ \ n = 0,1,2,...  $$
 
 where $X_n = (x^1_n,...,x^N_n)$ is the state vector and $\nabla = ({\partial\over{\partial x^1_n}},...,{\partial\over{\partial x^N_n}})$ is the differential operator. 
-$X_0$ is usually initialized from the Gaussian distribution, $\eta>0$ is the step size and the noise vector $\epsilon_n$ is distributed according to the Gaussian $N(0,I)$. It can be shown that in equilibrium, the distribution of $X_n$ converges to $p_W(X)$  exponentially fast as $n\rightarrow\infty$ (see [Roberts and Tweedie](https://projecteuclid.org/journals/bernoulli/volume-2/issue-4/Exponential-convergence-of-Langevin-distributions-and-their-discrete-approximations/bj/1178291835.full) for a proof). Since in EBMs we want the distribution $p_W(X)$ to converge to the Boltzmann distribution, substituting $p_W(X) = {e^{-E_W(X)}\over Z_W}$ results in
+$X_0$ is usually initialized from the Gaussian distribution, $\eta>0$ is the step size and the noise vector $\epsilon_n$ is distributed according to the Gaussian $N(0,I)$. It can be shown that in equilibrium, the distribution of $X_n$ converges to $p_W(X|Y)$  exponentially fast as $n\rightarrow\infty$ (see [Roberts and Tweedie](https://projecteuclid.org/journals/bernoulli/volume-2/issue-4/Exponential-convergence-of-Langevin-distributions-and-their-discrete-approximations/bj/1178291835.full) for a proof). Since in EBMs we want the distribution $p_W(X|Y)$ to converge to the Boltzmann distribution, substituting $p_W(X|Y) = {e^{-E_W(X|Y)}\over Z_W(Y)}$ results in
 
-$$ X_{n+1} = X_n -\eta \nabla_x E_W(X) +\sqrt{2\eta}\epsilon_n,\ \ n = 0,1,2,...  $$
+$$ X_{n+1} = X_n -\eta \nabla_x E_W(X;Y) +\sqrt{2\eta}\epsilon_n,\ \ n = 0,1,2,...  $$
 
-Note that by taking the derivative $\nabla_x p_W(X)$, the dependence on $Z_W$ goes away in the Langevin equation!
+Note that by taking the derivative $\nabla_x p_W(X|Y)$, the dependence on $Z_W$ goes away in the Langevin equation.
 The first two terms on the RHS of this equation are just the Newton method for finding the vector $X$ at which the function $E_W(X)$ is minimized (or equivalently the probability $p_W(X)$ is maximized), while the third term adds some noise to the process. Hence the overall effect is that of moving the system state to regions of lower energy (and higher probability), while the noise term enables the iteration to occassionally jump out of local minima so that there is a greater probability that the iteration ends near a deeper minima. This equation is also sometimes referred to as the Langevin diffusion, especially for its continuous time version.
 
-The beauty of the Langevin diffusion is that enables us to generate samples from the distribution $p_W(X)$ without having to explicitly compute the partition function $Z_W$ or even the energy function $E_W$, all that we need are estimates of the score function $\nabla_x E_W(X)$. This frees us from the necessity of relating the energy function back to the inter-node interactions and enables sampling from arbitrarily complex energy functions. Note that unlike the Gibbs equation the Langevin equation can also be used for the case when the state $X_n$ is a collection of real numbers.
+The beauty of the Langevin diffusion is that it enables us to generate samples from the distribution $p_W(X|Y)$ without having to explicitly compute the partition function $Z_W(Y)$ or even the energy function $E_W(X;Y)$, all that we need are estimates of the score function $\nabla_x E_W(X|Y)$. This frees us from the necessity of relating the energy function back to the inter-node interactions and enables sampling from arbitrarily complex energy functions. Note that unlike the Gibbs equation the Langevin equation can also be used for the case when the state $X_n$ is a collection of real numbers.
 Although not very well known yet, the Langevin diffusion is probably the most important equation in the modern theory of generative models.
 
-### The Maximum Likelihood (MLE) Algorithm
+### How to Train the EBM: The Maximum Likelihood (MLE) Algorithm
 
-As before let $p(X)$ and $p_W(X)$ be the probability distributions for the training examples and the model respectively. Since it is an EBM, we can write $p_W(X)$ as
+As before let $p(X|Y)$ and $p_W(X|Y)$ be the probability distributions for the training examples and the model respectively. Since it is an EBM, we can write $p_W(X)$ as
 
-$$ p_W(X) = {e^{-E_W(X)}\over Z_W}$$
+$$ p_W(X|Y) = {e^{-E_W(X;Y)}\over Z_W(Y)}$$
 
-where $X$ is a vector $X=(x^1,...,x^N)$ and the partition function is given by $Z_W = \int e^{-E_W(X)} dX$ as usual. 
-Assuming we are given $M$ training samples $X_1,...,X_M$, 
+Assuming we are given $M$ training samples $(X_1,Y_1)...,(X_M,Y_M)$, 
 in order to learn this model using MLE, we have to maximize the log-likelihood function given by
 
-$$ L(W) = {1\over M}\sum_{i=1}^M \log p_W(X_i) = E_{p(X)}[\log p_W(X)]  $$
+$$ L(W) = {1\over M}\sum_{i=1}^M \log p_W(X_i|Y_i) = E_{p(X|Y)}[\log p_W(X|Y)]  $$
 
 This can be written as
 
-$$ L(W) =  -{1\over M}\sum_{i=1}^M E_W(X_i) - \log Z_W $$
+$$ L(W) =  -{1\over M}\sum_{i=1}^M E_W(X_i|Y_i) - \log Z_W(Y) $$
 
 The maximization can be done by using the gradient ascent algorithm, 
 $w_i \leftarrow w_i + {\partial L(W)\over{\partial w_i}}, i =1,...,P$, which can be written in vector form as
@@ -393,38 +384,38 @@ $$ W\leftarrow W + \nabla_W L(W) $$
 
 but in order to do this we need to estimate $\nabla_W L(W)$ which can be done using the following steps.
 
-Differentiation of $\log\ p_W(X)$ leads to
+Differentiation of $\log\ p_W(X|Y)$ leads to
 
-$$ \nabla_W\log\ p_W(X) = -\nabla_W E_W(X) - \nabla_W \log Z_W $$
+$$ \nabla_W\log\ p_W(X|Y) = -\nabla_W E_W(X;Y) - \nabla_W \log Z_W(Y) $$
 
-The first gradient term $-\nabla_W E_W(X)$ can be evaluated by using an automatic differentiator. 
+The first gradient term $-\nabla_W E_W(X;Y)$ can be evaluated by using an automatic differentiator. 
 It can be shown that (see [Song and Kingma](https://arxiv.org/abs/2101.03288) for a derivation)
 
-$$ \nabla_W \log Z_W = E_{p_W(X)}[-\nabla_W E_W(X)] $$ 
+$$ \nabla_W \log Z_W(Y) = E_{p_W(X|Y)}[-\nabla_W E_W(X;Y)] $$ 
 
 so that
 
-$$ \nabla_W\log p_W(X) = -\nabla_W E_W(X) + E_{p_W(X)}[\nabla_W E_W(X)]  $$
+$$ \nabla_W\log p_W(X|Y) = -\nabla_W E_W(X;Y) + E_{p_W(X|Y)}[\nabla_W E_W(X;Y)]  $$
 
 It follows that
 
-$$ \nabla_W L(W) = E_{p(X)}[\nabla\log p_W(X)]   = -E_{p(X)}[\nabla_W E_W(X)] +  E_{p_W(X)}[\nabla_W E_W(X)] $$
+$$ \nabla_W L(W) = E_{p(X|Y)}[\nabla\log p_W(X|Y)]   = -E_{p(X|Y)}[\nabla_W E_W(X);Y] +  E_{p_W(X|Y)}[\nabla_W E_W(X;Y)] $$
 
-The first term in the derivative is evaluated by using samples from the training dataset which are distributed according to $p(X)$, while the second term is evaluated by using samples 
-generated by the model, which are distributed according to $p_W(X)$.
+The first term in the derivative is evaluated by using samples from the training dataset which are distributed according to $p(X|Y)$, while the second term is evaluated by using samples 
+generated by the model, which are distributed according to $p_W(X|Y)$.
 The first term decreases the energy for data points that belong to the training set, while the second term increases the energy for data samples that are generated from the model. 
-For the case when $E_W(X)$ is a expressed by an ANN such a transformer or a CNN, this derivative can be computed using automatic differentiators.
+For the case when $E_W(X;Y)$ is a expressed by an ANN such a transformer or a CNN, this derivative can be computed using automatic differentiators.
 
-The MLE based technique hinges on getting samples from the model which are distributed according to $p_W(X)$ and since we can no longer use Gibbs sampling, we resort to using Langevin sampling instead
+The MLE based technique hinges on getting samples from the model which are distributed according to $p_W(X|Y)$ and since we can no longer use Gibbs sampling, we resort to using Langevin sampling instead
 
-$$ X_{n+1} = X_n - \eta\nabla_X E_W(X_n) +\sqrt{2\eta}\epsilon _n $$
+$$ X_{n+1} = X_n - \eta\nabla_X E_W(X_n;Y) +\sqrt{2\eta}\epsilon _n $$
 
-where $\epsilon_n$ is drawn from a normal distribution $N(0,I)$. The gradient $\nabla_X E_W(X)$ can be computed using automatic differentiators.
+where $\epsilon_n$ is drawn from a normal distribution $N(0,I)$. The gradient $\nabla_X E_W(X;Y)$ can be computed using automatic differentiators.
 
 This algorithm suffers from the same issues that plagued the Boltzmann machine and led to long sampling times thus limiting its scalability to few hundred nodes at most.
 [Gap, Song et.al.](https://arxiv.org/abs/2012.08125) proposed a way to get around this problem, and this is covered in the next section.
 
-Recall that in Part 2 we showed that for the Boltzmann machine the gradient for the loss function is given by the Hebbian learning rule
+For the special case of the Boltzmann machine the gradient for the loss function is given by the Hebbian learning rule
 
 $$ {\partial L(W)\over{\partial w_{ij}}}  = \beta (<\sigma_i\sigma_j>_{data} - <\sigma_i\sigma_j>_{model}) $$
 
@@ -432,76 +423,67 @@ This is a special case for the more general equation above, and can be recovered
 
 $$  E = -\sum_{i}\sum_{j\lt i}w_{ij}\sigma_i\sigma_j - \sum_{i}\sigma_{i} b_i $$
 
-### The Diffusion Recovery Likelihood (DRL) Algorithm
+**The Diffusion Recovery Likelihood (DRL) Algorithm**
 
-Just as for the NCSN algorithm used with score matching, the DRL algorithm is also based on the idea of injecting noise at various levels of intensity during the sampling process. 
+The DRL algorithm is inspired by the simulated annealing technique and is based on the idea of injecting noise at various levels of intensity during the sampling process. 
 Before we describe this, lets look at MLE for the case when the data samples $X$ are perturbed by Gaussian noise so that
 
 $$  X' = X + \sigma\epsilon $$
 
 where as before $\epsilon$ is distributed according to $N(0,I)$. We will try recover the data samples $X$ from the noise samples $X'$ by using an EBM model with parameters $W$.
-If as before, $p_W(X)$ is distributed according to
+If as before, $p_W(X|Y)$ is distributed according to
 
-$$ p_W(X) = {e^{-E_W(X)}\over Z_W}$$
+$$ p_W(X|Y) = {e^{-E_W(X;Y)}\over Z_W(Y)}$$
 
-then using Bayes rule it can be shown that the conditional probability $p_W(X\vert X')$ is distributed according to
+then using Bayes rule it can be shown that the conditional probability $p_W(X\vert X',Y)$ is distributed according to
 
-$$ p_W(X\vert X') = {1\over Z'_W} e^{-E_W(X) - {1\over{2\sigma^2}}\vert\vert X'-X\vert\vert^2} $$
+$$ p_W(X\vert X',Y) = {1\over Z'_W(Y)} e^{-E_W(X;Y) - {1\over{2\sigma^2}}\vert\vert X'-X\vert\vert^2} $$
 
-where $Z_W = \int e^{-E_W(X) - {1\over{2\sigma^2}}\vert\vert X'-X\vert\vert^2} dX$ is the partition function for the conditional EBM. The extra quadratic term causes the resulting energy landscape to be localized around $X'$, thus making it less multi-modal and easier to sample from. When $\sigma$ is small, the conditional distribution is approximately single mode Gaussian.
+where $Z_W(Y) = \int e^{-E_W(X;Y) - {1\over{2\sigma^2}}\vert\vert X'-X\vert\vert^2} dX$ is the partition function for the conditional EBM. The extra quadratic term causes the resulting energy landscape to be localized around $X'$, thus making it less multi-modal and easier to sample from. When $\sigma$ is small, the conditional distribution is approximately single mode Gaussian.
 
 We can define a maximum likelihood function $J(W)$ for the conditional distribution, given by
 
-$$ J(W) = {1\over M}\sum_{i=1}^M \log p_W(X_i\vert X'_i) $$
+$$ J(W) = {1\over M}\sum_{i=1}^M \log p_W(X_i\vert X'_i,Y) $$
 
 and the objective is to recover the clean sample $X_i$ from the noisy sample $X'_i$ by maximizing this likelihood. It can be shown that the corresponding Langevin sampling is given by
 
-$$ X_{n+1} = X_n - {\eta}[[\nabla_X E_W(X_n) - {1\over{\sigma^2}}(X'_n-X_n)] +\sqrt{2\eta}\epsilon _n $$
+$$ X_{n+1} = X_n - {\eta}[[\nabla_X E_W(X_n;Y) - {1\over{\sigma^2}}(X'_n-X_n)] +\sqrt{2\eta}\epsilon _n $$
 
-When this iteration converges the resulting $X$ value will be distributed according to $p_W(X\vert X')$. 
+When this iteration converges the resulting $X$ value will be distributed according to $p_W(X\vert X',Y)$. 
 
 The model is then updated according to $W\leftarrow W + \nabla_W L(W)$, where the gradient is given by
 
-$$ \nabla_W L(W) = -E_{p(X\vert X')}[\nabla_W E_W(X)] +  E_{p_W(X\vert X')}[\nabla_W E_W(X)] $$
+$$ \nabla_W L(W) = -E_{p(X\vert X',Y)}[\nabla_W E_W(X;Y)] +  E_{p_W(X\vert X',Y)}[\nabla_W E_W(X;Y)] $$
 
 Note that the term ${1\over{\sigma^2}}(X'_n-X_n)$ does not appear in this equation since its derivative with respect to $W$ is zero.
 It can be shown that given enough data, maximizing $J(W)$ leads to unbiased estimates of the parameters $W$ (see Appendix A2 in [Gao, Song et.al.  ](https://arxiv.org/abs/2012.08125) for a proof).
 
-Since the recovery likelihood method described to recover $X$ from $X'$ works well only well the noise level $\sigma$ is small, we can use the same trick as in the NCSN algorithm, and learn a sequence of recovery likelihoods, each of which has a small noise level. In order to do this, a data sample $X(0)$ is perturbed in a sequence of steps to create noisy samples $X(1),...,X(T)$ given by
+Since the recovery likelihood method described to recover $X$ from $X'$ works well only well the noise level $\sigma$ is small, we can learn a sequence of recovery likelihoods, each of which has a small noise level. In order to do this, a data sample $X(0)$ is perturbed in a sequence of steps to create noisy samples $X(1),...,X(T)$ given by
 
 $$ X(t+1) = \sqrt{1-\sigma^2(t+1)} X(t) + \sigma(t+1)\epsilon_{t+1},\ \ t=0,1,...,T-1 $$
 
-Defining $Y(t) = \sqrt{1-\sigma^2(t+1)} X(t)$, we get a sequence of conditional EBMs
+Defining $A(t) = \sqrt{1-\sigma^2(t+1)} X(t)$, we get a sequence of conditional EBMs
 
-$$ p(Y(t)\vert X(t+1)) = {1\over{Z'_W(X(t+1),t)}} e^{-E_W(Y(t),t) -{1\over{2\sigma^2(t)}} \vert\vert X(t+1)-Y(t)\vert\vert^2}\ \ \ \ t=0,1,...T-1 $$
+$$ p(A(t)\vert X(t+1),Y) = {1\over{Z'_W(X(t+1),Y,t)}} e^{-E_W(A(t),Y,t) -{1\over{2\sigma^2(t)}} \vert\vert X(t+1)-A(t)\vert\vert^2}\ \ \ \ t=0,1,...T-1 $$
 
-where $E_W(Y(t),t)$ is defined by an ANN with parameters $W$ which is conditioned on $t$. 
+where $E_W(A(t),t)$ is defined by an ANN with parameters $W$ which is conditioned on $t$. 
 The corresponding Langevin sampling of the conditional distribution is given by
 
-$$ Y_{n+1}(t) = Y_n(t) - \eta[\nabla_Y E_W(Y_n(t),t) -  {1\over{\sigma^2(t)}} (X(t+1)-Y_n(t))] +\sqrt{2\eta}\epsilon _n,\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ (17) $$
+$$ A_{n+1}(t) = A_n(t) - \eta[\nabla_A E_W(A_n(t),Y,t) -  {1\over{\sigma^2(t)}} (X(t+1)-A_n(t))] +\sqrt{2\eta}\epsilon _n,\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ (17) $$
 
-Once we have a sample from the conditional distribution $p_W(Y\vert X(t+1))$, it is plugged into the expression for the gradient of the log likelihhod loss function
+Once we have a sample from the conditional distribution $p_W(Y\vert X(t+1),Y)$, it is plugged into the expression for the gradient of the log likelihhod loss function
 
-$$ \nabla_W L(W,t) = -E_{p(Y\vert X(t+1))}[\nabla_W E_W(Y,t)] +  E_{p_W(Y\vert X(t+1))}[\nabla_W E_W(Y,t)] $$
+$$ \nabla_W L(W,t) = -E_{p(Y\vert X(t+1),Y)}[\nabla_W E_W(A,Y,t)] +  E_{p_W(A\vert X(t+1),Y)}[\nabla_W E_W(A,Y,t)] $$
 
 which then gets plugged into $W\leftarrow W + \eta \nabla_W L(W,t)$  to estimate the model weights.
-Given $X(t+1)$, the $Y$ sample is drawn from the training data for the first expectation, while it is drawn from the conditional distribution $p_W(Y\vert X(t+1))$ defined by the model with parameters $W$ using the Langevin sampling equation given above, for the second expectation. 
+Given $X(t+1)$, the $A$ sample is drawn from the training data for the first expectation, while it is drawn from the conditional distribution $p_W(A\vert X(t+1),Y)$ defined by the model with parameters $W$ using the Langevin sampling equation given above, for the second expectation. 
 
-Note that the DRL training algorithm does not involve the use of the backprop algorithm, and the learning happened by way of sampling.
-This makes it somewhat of a rarity in the modern world of AI systems, and also increases the possibility that the brain employs something similar (especially since no evidence of backprop has been found in the brain).
-
-The complete training and inference algorithms are given below. Note that during inference we start with a pure noise image $X(T)$, and the gradually denoise it by successively sampling from the conditional probability $p_W(X(t)\vert X(t+1))$ until we get to $X(0)$.
+The complete training and inference algorithms are given below. Note that during inference we start with a pure noise image $X(T)$, and the gradually denoise it by successively sampling from the conditional probability $p_W(X(t)\vert X(t+1),Y)$ until we get to $X(0)$.
 The output $X(t)$ of step $t$ is then fed into the fed into the next step to estimate $X(t-1)$.
 
-![](https://subirvarma.github.io/GeneralCognitics/images/stat64.png) 
-
-
-![](https://subirvarma.github.io/GeneralCognitics/images/stat69.png) 
+![](https://subirvarma.github.io/GeneralCognitics/images/stat229.png) 
 
 Figure 8: Illustrating a single stage of the DRL algorithm
-
-The above figure summarizes a single stage of the DRL algorithm. Note that in this case we are explicitly computing the energy function and then differentiating it to do the Langevin sampling.
-
 
 -------------------------------------------
 
