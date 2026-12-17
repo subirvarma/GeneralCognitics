@@ -311,6 +311,10 @@ Taken together the results provide support for several of the design choices mad
 
 ## Prediction Using Energy Minimization
 
+There also has been progress in training algorithms for EBMs. Hinton's original algorithm for training Boltzmann Machines was based on the concept of maximizing the likelihood function for the training data (or equivalently minimizing the KL divergence between the training data distribution and the model provided distribution). 
+This solution was based on Gibbs sampling and led to excessive convergence times.
+The resolution to this problem required some fundamental advances in theory, and interestingly enough the core idea that finally solved it is related to the idea of simulated annealing that was described in Part 1. It was recognized that the problem had to do with the inefficient sampling of multi-modal distributions, and the solution involved mixing noise to the system state in order to make the distribution closer to unimodal. More important was the idea of introducing this noise at various levels of intensity and then gradually reducing it from high to low values during the sampling process. It was shown that this indeed solved the multi-modality problem and led to model outputs that are currently the state of the art in image generation. These models generally go by the name of diffusion models and can be considered to be the modern versions of the Boltzmann Machines with upgraded energy functions and training algorithms.
+
 In order to design the prediction module, the following problem has to be solved: Given a training sequence of $K$ input-output vector pairs $(zz_n, zz_{n+1}),(zz_{n+1}, zz_{n+2})....,(zz_{n+K}, zz_{n+K+1})$, find a technique that allows us to predict an approximation $xx_{m+1}$ to $zz_{m+1}$ (given $zz_m$). One way to look at this problem is by noting that $zz_m$ and $zz_{m+1}$ are both grounded by information from the sensory organs, and evolve according to some probabilistic distribution $p(x|zz_m)$. Then the objective of the estimation problem reduces to estimating a distribution $p_W(x|zz_m)$ that approximates $p(x|zz_m)$, and then sampling from it to generate $xx_{m+1}$.. 
 
 We will adopt the energy based approach to solving this problem that result in in Energy Based Models or EBMs.
@@ -481,20 +485,27 @@ Given $X(t+1)$, the $A$ sample is drawn from the training data for the first exp
 The complete training and inference algorithms are given below. Note that during inference we start with a pure noise image $X(T)$, and the gradually denoise it by successively sampling from the conditional probability $p_W(X(t)\vert X(t+1),Y)$ until we get to $X(0)$.
 The output $X(t)$ of step $t$ is then fed into the fed into the next step to estimate $X(t-1)$.
 
+![](https://subirvarma.github.io/GeneralCognitics/images/stat230.png) 
+
+Figure 8: Diffusion Based Prediction Pipeline
+
+The above figure shows the inference process in the DRL diffusion algorithm. As a result of the training we learn  L energy functions $E_W(x;zz_n,zzz_m,t), t=1,...,L)$ with  decreasing levels of Gaussian noise from variances $\sigma_L$ to $\sigma_1$. When generating a new prediction $xx_n$, the system executes each of these stages in series, and at each stage, the Langevin equation (see figure below) is run K times. The number of iterations per stage can be adjusted depending upon the difficulty of reaching the minimum, which can be evaluated based on the $E_W$ value.
+
 ![](https://subirvarma.github.io/GeneralCognitics/images/stat229.png) 
 
-Figure 8: Illustrating a single stage of the DRL algorithm
+Figure 8: Illustrating a single iteration of Langevin sampling
+
+
+
 
 -------------------------------------------
 
-There also has been progress in training algorithms for EBMs. Hinton's original algorithm for training Boltzmann Machines was based on the concept of maximizing the likelihood function for the training data (or equivalently minimizing the KL divergence between the training data distribution and the model provided distribution). 
-This solution was based on Gibbs sampling and led to excessive convergence times.
-The resolution to this problem required some fundamental advances in theory, and interestingly enough the core idea that finally solved it is related to the idea of simulated annealing that was described in Part 1. It was recognized that the problem had to do with the inefficient sampling of multi-modal distributions, and the solution involved mixing noise to the system state in order to make the distribution closer to unimodal. More important was the idea of introducing this noise at various levels of intensity and then gradually reducing it from high to low values during the sampling process. It was shown that this indeed solved the multi-modality problem and led to model outputs that are currently the state of the art in image generation. These models generally go by the name of diffusion models and can be considered to be the modern versions of the Boltzmann Machines with upgraded energy functions and training algorithms.
+
 
 All these advances in EBM models are impressive, but is there any fundamental benefit to using them over non-EBM models since it seems that both types of models are equally good at various tasks? The current generation of non-EBM models are based on the backprop algorithm for training, and this can be considerably accelerated with the help of GPUs. However this comes with the problem of sky-rocketing energy consumption for large model sizes. If EBM models can be engineered for lower energy consumption then this would constitute a major benefit.  If the sampling operation is implemented using analog components and can take advantage of the
 the physical properties of the hardware substrate on which these systems are built then it can potentially lead to huge savings in energy consumption.
 
-### An Alternative Approach to Energy Minimization
+### An Alternative Approach to Building EBMs
 
 The IM-LEPP2 system models the process of prediction by using an energy function $E_W$. In this section we explore the inner structure of this function  and how it can be learnt.
 At a high level, the problem boils down to the following: Given a sequence of $K$ input-output vector pairs $(zz_n, zz_{n+1}),(zz_{n+1}, zz_{n+2})....,(zz_{n+K}, zz_{n+K+1})$, find some function $f_W$ such that $zz_{m+1} = f_W(zz_m)$, where the test vector $zz_m$ falls outside the training data set. 
