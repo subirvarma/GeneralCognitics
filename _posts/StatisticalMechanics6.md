@@ -311,11 +311,20 @@ Taken together the results provide support for several of the design choices mad
 
 ## Prediction Using Energy Minimization
 
-There also has been progress in training algorithms for EBMs. Hinton's original algorithm for training Boltzmann Machines was based on the concept of maximizing the likelihood function for the training data (or equivalently minimizing the KL divergence between the training data distribution and the model provided distribution). 
+Consider a predictive processing pipeline, for example the one shown in figure 4. Given an input $zz_m$ into the prediction module, the 'correct' output is given by $zz_{m+1}$ since it has been vetted using sensory data from the predictive coding pipeline. We can think of the sequence ${zz_{m}$ as evolving according to some probability distribution
+$p(zz_{m+1}\vert zz_m)$, and the objective of the prediction module is find an approximation $p_W(zz_{m+1}\vert zz_m)$ for this distribution, such that output $xx_{m+1}$ of the 
+prediction module is close to $zz_{m+1}$. 
+One way to look at this problem is by noting that $zz_m$ and $zz_{m+1}$ are both grounded by information from the sensory organs, and evolve according to some probabilistic distribution $p(x|zz_m)$. Then the objective of the estimation problem reduces to estimating a distribution $p_W(x|zz_m)$ that approximates $p(x|zz_m)$, and then sampling from it to generate $xx_{m+1}$.. 
+
+We will pursue an energy based approach to solving this problem under the assumption that $p_W$ follows the Boltzmann distribution given by
+
+$$ p_W(zz_{m+1}|zz_m) = {e^{-E_W(zz_{m+1};zz_m)}\over Z_W(zz_m)} $$
+
+where $E_W$ is called the energy function with parameters $W$, and this is called an Enrgy Based Model or EBM. Within deep learning, these models were investigated by Hinton and his group who proposed the Boltzmann Machine as a solution to this problem (see [Energy Based Models Part 2](https://subirvarma.github.io/GeneralCognitics/2025/11/24/statmech2.html) for a description).
+Hinton's original algorithm for training Boltzmann Machines was based on the concept of maximizing the likelihood function for the training data (or equivalently minimizing the KL divergence between the training data distribution and the model provided distribution). 
 This solution was based on Gibbs sampling and led to excessive convergence times.
 The resolution to this problem required some fundamental advances in theory, and interestingly enough the core idea that finally solved it is related to the idea of simulated annealing that was described in Part 1. It was recognized that the problem had to do with the inefficient sampling of multi-modal distributions, and the solution involved mixing noise to the system state in order to make the distribution closer to unimodal. More important was the idea of introducing this noise at various levels of intensity and then gradually reducing it from high to low values during the sampling process. It was shown that this indeed solved the multi-modality problem and led to model outputs that are currently the state of the art in image generation. These models generally go by the name of diffusion models and can be considered to be the modern versions of the Boltzmann Machines with upgraded energy functions and training algorithms.
 
-In order to design the prediction module, the following problem has to be solved: Given a training sequence of $K$ input-output vector pairs $(zz_n, zz_{n+1}),(zz_{n+1}, zz_{n+2})....,(zz_{n+K}, zz_{n+K+1})$, find a technique that allows us to predict an approximation $xx_{m+1}$ to $zz_{m+1}$ (given $zz_m$). One way to look at this problem is by noting that $zz_m$ and $zz_{m+1}$ are both grounded by information from the sensory organs, and evolve according to some probabilistic distribution $p(x|zz_m)$. Then the objective of the estimation problem reduces to estimating a distribution $p_W(x|zz_m)$ that approximates $p(x|zz_m)$, and then sampling from it to generate $xx_{m+1}$.. 
 
 We will adopt the energy based approach to solving this problem that result in in Energy Based Models or EBMs.
 Recall that if $E_W$ is the energy function for the prediction module, then its Boltzmann distribution can be written as
