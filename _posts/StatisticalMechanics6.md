@@ -311,7 +311,7 @@ Taken together the results provide support for several of the design choices mad
 
 ## Prediction Using Energy Minimization
 
-Consider a predictive processing pipeline, for example the one shown in figure 4. Given an input $zz_m$ into the prediction module, the 'correct' output is given by $zz_{m+1}$ since it has been vetted using sensory data from the predictive coding pipeline. We can think of the sequence ${zz_{m}$ as evolving according to some probability distribution
+Consider a predictive processing pipeline, for example the one shown in figure 4. Given an input $zz_m$ into the prediction module, the 'correct' output is given by $zz_{m+1}$ since it has been vetted using sensory data from the predictive coding pipeline. We can think of the sequence $zz_{m}$ as evolving according to some probability distribution
 $p(zz_{m+1}\vert zz_m)$, and the objective of the prediction module is find an approximation $p_W(zz_{m+1}\vert zz_m)$ for this distribution, such that output $xx_{m+1}$ of the 
 prediction module is close to $zz_{m+1}$. 
 One way to look at this problem is by noting that $zz_m$ and $zz_{m+1}$ are both grounded by information from the sensory organs, and evolve according to some unknown probabilistic distribution $p(x|zz_m)$ and the objective of the estimation problem is to estimating a distribution $p_W(x|zz_m)$ that approximates $p(x|zz_m)$, and then sample from it to generate $xx_{m+1}$.
